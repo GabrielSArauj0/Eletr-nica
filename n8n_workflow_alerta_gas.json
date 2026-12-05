@@ -11,24 +11,454 @@
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [0, 0],
+      "position": [
+        0,
+        200
+      ],
       "webhookId": "detector-gas"
     },
     {
       "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.evento }}",
+                    "rightValue": "perigo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Perigo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.evento }}",
+                    "rightValue": "lembrete",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Lembrete"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.evento }}",
+                    "rightValue": "atencao",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Atenção"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.evento }}",
+                    "rightValue": "normalizado",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Normalizado"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.evento }}",
+                    "rightValue": "teste",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Teste"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "a1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Classificar Evento",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        260,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1000001-0001-4000-8000-000000000001",
+              "name": "texto",
+              "type": "string",
+              "value": "=🚨 ALERTA DE PERIGO — POSSÍVEL VAZAMENTO DE GÁS!\n\nLeitura atual: {{ $json.body.valor }} (limite de perigo: {{ $json.body.limite_medio }})\nEstado: {{ $json.body.estado }}\nDispositivo: {{ $json.body.dispositivo }}\nDashboard: http://{{ $json.body.ip }}\nLigado há: {{ Math.floor(($json.body.uptime_s || 0) / 60) }} min\nHorário: {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm:ss') }}"
+            },
+            {
+              "id": "b1000001-0002-4000-8000-000000000002",
+              "name": "silencioso",
+              "type": "boolean",
+              "value": false
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000004",
+      "name": "Formatar Perigo",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b2000001-0001-4000-8000-000000000001",
+              "name": "texto",
+              "type": "string",
+              "value": "=🚨 LEMBRETE: GÁS AINDA EM NÍVEL DE PERIGO!\n\nO nível de gás permanece acima do limite de segurança.\nLeitura atual: {{ $json.body.valor }} (limite de perigo: {{ $json.body.limite_medio }})\nDispositivo: {{ $json.body.dispositivo }}\nDashboard: http://{{ $json.body.ip }}\nHorário: {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm:ss') }}"
+            },
+            {
+              "id": "b2000001-0002-4000-8000-000000000002",
+              "name": "silencioso",
+              "type": "boolean",
+              "value": false
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "a1b2c3d4-0005-4000-8000-000000000005",
+      "name": "Formatar Lembrete",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b3000001-0001-4000-8000-000000000001",
+              "name": "texto",
+              "type": "string",
+              "value": "=⚠️ ATENÇÃO: NÍVEL DE GÁS ELEVADO\n\nLeitura atual: {{ $json.body.valor }}\nFaixa de atenção: {{ $json.body.limite_baixo }} a {{ $json.body.limite_medio ? $json.body.limite_medio - 1 : '?' }}\nDispositivo: {{ $json.body.dispositivo }}\nDashboard: http://{{ $json.body.ip }}\nHorário: {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm:ss') }}"
+            },
+            {
+              "id": "b3000001-0002-4000-8000-000000000002",
+              "name": "silencioso",
+              "type": "boolean",
+              "value": false
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "a1b2c3d4-0006-4000-8000-000000000006",
+      "name": "Formatar Atenção",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b4000001-0001-4000-8000-000000000001",
+              "name": "texto",
+              "type": "string",
+              "value": "=✅ AMBIENTE NORMALIZADO\n\nO nível de gás voltou para a faixa segura.\nLeitura atual: {{ $json.body.valor }} (abaixo de {{ $json.body.limite_baixo }})\nDispositivo: {{ $json.body.dispositivo }}\nHorário: {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm:ss') }}"
+            },
+            {
+              "id": "b4000001-0002-4000-8000-000000000002",
+              "name": "silencioso",
+              "type": "boolean",
+              "value": true
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "a1b2c3d4-0007-4000-8000-000000000007",
+      "name": "Formatar Normalizado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b5000001-0001-4000-8000-000000000001",
+              "name": "texto",
+              "type": "string",
+              "value": "=🧪 TESTE DE INTEGRAÇÃO OK\n\nComunicação ESP32 → n8n → Telegram funcionando!\nLeitura atual: {{ $json.body.valor }} ({{ $json.body.estado }})\nLimites: Atenção {{ $json.body.limite_baixo }} | Perigo {{ $json.body.limite_medio }}\nDashboard: http://{{ $json.body.ip }}\nHorário: {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm:ss') }}"
+            },
+            {
+              "id": "b5000001-0002-4000-8000-000000000002",
+              "name": "silencioso",
+              "type": "boolean",
+              "value": true
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "a1b2c3d4-0008-4000-8000-000000000008",
+      "name": "Formatar Teste",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b6000001-0001-4000-8000-000000000001",
+              "name": "texto",
+              "type": "string",
+              "value": "=ℹ️ EVENTO DO DETECTOR DE GÁS\n\n{{ $json.body.mensagem || 'Evento recebido.' }}\nEvento: {{ $json.body.evento || 'desconhecido' }}\nLeitura: {{ $json.body.valor }} ({{ $json.body.estado }})\nDispositivo: {{ $json.body.dispositivo }}\nHorário: {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm:ss') }}"
+            },
+            {
+              "id": "b6000001-0002-4000-8000-000000000002",
+              "name": "silencioso",
+              "type": "boolean",
+              "value": false
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "a1b2c3d4-0009-4000-8000-000000000009",
+      "name": "Formatar Outro Evento",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        500
+      ]
+    },
+    {
+      "parameters": {
         "chatId": "SEU_CHAT_ID_AQUI",
-        "text": "={{ $json.body.mensagem }}\n\nLeitura: {{ $json.body.valor }}\nEstado: {{ $json.body.estado }}\nDispositivo: {{ $json.body.dispositivo }}",
-        "additionalFields": {}
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_notification": "={{ $json.silencioso }}"
+        }
       },
       "id": "a1b2c3d4-0002-4000-8000-000000000002",
       "name": "Telegram",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [320, 0]
+      "position": [
+        880,
+        200
+      ]
     }
   ],
   "connections": {
     "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Classificar Evento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classificar Evento": {
+      "main": [
+        [
+          {
+            "node": "Formatar Perigo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatar Lembrete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatar Atenção",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatar Normalizado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatar Teste",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatar Outro Evento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar Perigo": {
+      "main": [
+        [
+          {
+            "node": "Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar Lembrete": {
+      "main": [
+        [
+          {
+            "node": "Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar Atenção": {
+      "main": [
+        [
+          {
+            "node": "Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar Normalizado": {
+      "main": [
+        [
+          {
+            "node": "Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar Teste": {
+      "main": [
+        [
+          {
+            "node": "Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatar Outro Evento": {
       "main": [
         [
           {

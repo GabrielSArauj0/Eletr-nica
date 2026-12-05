@@ -60,10 +60,9 @@ O ESP32 faz todo o trabalho principal sozinho. O computador e o n8n são "extras
 |---|---|---|
 | `detector_gas_esp32_web.ino` | ESP32 | Firmware completo: sensor, alertas, dashboard e webhook |
 | `leitor_gas.py` | Computador | Lê as leituras pela USB, classifica e opcionalmente grava em CSV |
-| `n8n_workflow_alerta_gas.json` | n8n | Fluxo que recebe o webhook e envia a mensagem no Telegram |
+| `n8n_workflow_alerta_gas.json` | n8n | Fluxo com roteamento por evento (`Switch`) que envia os alertas no Telegram |
+| `docker-compose.yml` | Computador | Sobe o n8n localmente via Docker com volume persistente na porta `5678` |
 | `README.md` | n/d | Este guia |
-
-> Existe também uma versão mais simples do firmware (`detector_gas_esp32.ino`), só com sensor, LED, buzzer e serial, sem Wi-Fi. Útil para testar o circuito antes.
 
 ---
 
@@ -189,7 +188,7 @@ O dashboard mostra:
 - **Leitura atual** (0 a 4095) e o **estado** em cores: cinza (aquecendo), verde (seguro), amarelo (atenção), vermelho (perigo)
 - **Gráfico** dos últimos 2 minutos, com linhas tracejadas nos limites
 - **Limites editáveis**: altere os valores e clique em *Salvar limites*. Eles ficam gravados no ESP32 e continuam após desligar.
-- **Webhook**: status do último envio e botão *Enviar teste*
+- **Webhook**: campo para editar e salvar a URL do n8n na flash do ESP32 (sem regravar o firmware), status do último envio e botão *Enviar teste*
 
 O dashboard não depende do Python nem do n8n.
 
@@ -241,34 +240,37 @@ O arquivo CSV (`data_hora, leitura, status`) pode ser aberto no Excel/LibreOffic
 2. Procure o bot que você criou e envie qualquer mensagem para ele (ex.: "oi"). O bot só consegue escrever para quem já falou com ele.
 3. Converse com **@userinfobot** para descobrir o seu **chat ID** (um número).
 
-### 9.2 Importar o fluxo no n8n
+### 9.2 Subir o n8n localmente (Docker) e importar o fluxo
 
-1. No n8n, vá em **Workflows > Import from file** e selecione `n8n_workflow_alerta_gas.json`.
-2. Abra o nó **Telegram**:
+1. Na pasta do projeto, suba o n8n local com volume persistente:
+   ```bash
+   docker compose up -d
+   ```
+2. Abra `http://localhost:5678` no navegador e crie sua conta local.
+3. Crie um workflow novo, vá no menu **`...` > Import from File** e selecione `n8n_workflow_alerta_gas.json`.
+   - O fluxo já trata os 5 eventos (`perigo`, `lembrete`, `atencao`, `normalizado`, `teste`) em ramos separados via nó **Classificar Evento (`Switch`)**, convergindo em um único nó **Telegram**.
+4. Abra o nó **Webhook**:
+   - Confira se **HTTP Method** está em **`POST`** e se **Path** está como **`detector-gas`** (algumas versões do n8n substituem o path por um código aleatório ao importar).
+   - Em **Webhook URLs > Production URL**, confirme o final `/webhook/detector-gas`.
+5. Abra o nó **Telegram**:
    - Crie a credencial colando o **token** do bot.
    - Troque `SEU_CHAT_ID_AQUI` pelo seu **chat ID**.
-3. Ative o fluxo (botão **Active** no canto superior).
-4. Abra o nó **Webhook** e copie a **Production URL**. Ela termina em `/webhook/detector-gas`.
+6. Salve (`Ctrl+S`) e clique em **Publish** (ou ative a chave **Active**) no canto superior direito.
 
-> A **Test URL** só funciona enquanto o n8n está esperando um evento de teste. Use sempre a **Production URL** no ESP32, com o fluxo ativo.
+> A **Test URL** só funciona enquanto o n8n está esperando um evento de teste. Use sempre a **Production URL** no ESP32, com o fluxo publicado/ativo.
 
-### 9.3 Colocar a URL no ESP32
+### 9.3 Configurar a URL no ESP32
 
-No `.ino`, preencha:
+Você pode configurar a URL do webhook direto pelo **dashboard web** do ESP32 (recomendado — fica salva na memória flash e permite trocar de IP sem regravar a placa):
 
-```cpp
-const char* N8N_WEBHOOK_URL = "https://seu-n8n.exemplo.com/webhook/detector-gas";
-```
+1. Descubra o IP do notebook na rede (`hostname -I`) e confira se o firewall libera a porta `5678` (`sudo ufw allow 5678/tcp`).
+2. Abra o dashboard do ESP32 (`http://<IP do ESP32>`), informe no card **Webhook**:
+   ```
+   http://<IP_DO_NOTEBOOK>:5678/webhook/detector-gas
+   ```
+3. Clique em **Salvar URL** e depois em **Enviar teste**.
 
-Grave o firmware de novo (Passo 2).
-
-**Se o n8n roda no seu notebook**, use o IP dele na rede, não `localhost`:
-
-```cpp
-const char* N8N_WEBHOOK_URL = "http://192.168.0.10:5678/webhook/detector-gas";
-```
-
-Descubra o IP do notebook com `ip addr` e confira se o firewall libera a porta 5678.
+*(Opcional: também é possível definir um valor inicial padrão em `N8N_WEBHOOK_URL` no topo do `.ino` antes de gravar.)*
 
 ### 9.4 Quando o ESP32 envia o webhook
 
@@ -348,8 +350,9 @@ Sensor novo ou parado há muito tempo pode mostrar valores altos nos primeiros m
 | Rota | O que faz |
 |---|---|
 | `/` | Página do dashboard |
-| `/api/dados` | JSON com leitura, estado, limites e histórico |
+| `/api/dados` | JSON com leitura, estado, limites, URL do webhook e histórico |
 | `/api/limites?baixo=800&medio=2000` | Altera e salva os limites |
+| `/api/webhook` | (`POST` com `url=...`) Altera e salva a URL do webhook na flash |
 | `/api/teste-webhook` | Dispara um webhook de teste |
 
 ---

@@ -33,7 +33,8 @@
 const char* WIFI_SSID = "SUA_REDE_WIFI";
 const char* WIFI_PASS = "SUA_SENHA_WIFI";
 
-// URL do webhook do n8n (use a "Production URL"). Deixe "" para desativar.
+// URL inicial padrão do webhook do n8n (use a "Production URL"). Deixe "" para configurar pelo dashboard.
+// Também pode ser alterada e salva direto na página web do ESP32 (memória flash).
 // Ex.: "https://seu-n8n.exemplo.com/webhook/detector-gas"
 // Ex. n8n local: "http://192.168.0.10:5678/webhook/detector-gas"
 const char* N8N_WEBHOOK_URL = "";
@@ -67,6 +68,7 @@ const char* NOMES[] = { "AQUECENDO", "SEGURO", "ATENCAO", "PERIGO" };
 
 int limiteBaixo = 800;     // valores padrão; podem ser alterados no dashboard
 int limiteMedio = 2000;
+String webhookUrl = "";    // carregado da memória flash (Preferences); editável no dashboard
 
 Estado estado = AQUECENDO;
 int valorAtual = 0;
@@ -110,6 +112,9 @@ const char PAGINA[] PROGMEM = R"rawliteral(
   .linha{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
   label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
   input{width:110px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:15px}
+  input.url{width:100%;min-width:240px}
+  .grow{flex:1;min-width:240px}
+  .mb{margin-bottom:10px}
   button{padding:9px 16px;border:0;border-radius:8px;background:#378ADD;color:#fff;font-size:14px;cursor:pointer}
   button.sec{background:var(--muted)}
   .msg{font-size:13px;color:var(--muted);margin-top:8px;min-height:18px}
@@ -146,6 +151,13 @@ const char PAGINA[] PROGMEM = R"rawliteral(
 
   <div class="card">
     <h2>Webhook (n8n → Telegram)</h2>
+    <div class="linha mb">
+      <div class="grow">
+        <label for="webhookUrl">URL do webhook (Production URL do n8n)</label>
+        <input class="url" id="webhookUrl" type="url" placeholder="http://192.168.0.10:5678/webhook/detector-gas">
+      </div>
+      <button id="salvarWebhook">Salvar URL</button>
+    </div>
     <div class="linha">
       <div class="rotulo" id="statusWebhook">--</div>
       <button class="sec" id="testar">Enviar teste</button>
@@ -161,6 +173,7 @@ const $ = id => document.getElementById(id);
 const COR = {AQUECENDO:'#888', SEGURO:'#1D9E75', ATENCAO:'#EF9F27', PERIGO:'#E24B4A'};
 const TXT = {AQUECENDO:'Aquecendo sensor...', SEGURO:'Seguro', ATENCAO:'Atenção', PERIGO:'PERIGO'};
 let ultimo = null;
+let urlEditada = false;
 
 function desenhar(h, baixo, medio){
   const c = $('grafico'), dpr = window.devicePixelRatio || 1;
@@ -203,10 +216,11 @@ async function atualizar(){
     const b = $('estado'); b.textContent = TXT[d.estado]; b.style.background = COR[d.estado];
     if (document.activeElement !== $('baixo')) $('baixo').value = d.baixo;
     if (document.activeElement !== $('medio')) $('medio').value = d.medio;
+    if (!urlEditada && document.activeElement !== $('webhookUrl')) $('webhookUrl').value = d.webhookUrl || '';
     desenhar(d.hist, d.baixo, d.medio);
 
     let w;
-    if (!d.webhook) w = 'Webhook não configurado (defina N8N_WEBHOOK_URL no código).';
+    if (!d.webhook) w = 'Webhook não configurado (informe a URL acima e clique em Salvar URL).';
     else if (d.codigoWebhook === 0) w = 'Webhook configurado. Nenhum envio ainda.';
     else if (d.codigoWebhook >= 200 && d.codigoWebhook < 300) w = 'Último envio: OK (HTTP ' + d.codigoWebhook + ')';
     else w = 'Último envio: FALHOU (código ' + d.codigoWebhook + ')';
@@ -221,11 +235,29 @@ $('salvar').onclick = async () => {
   const r = await fetch('/api/limites?baixo=' + $('baixo').value + '&medio=' + $('medio').value);
   $('msgLimites').textContent = r.ok ? 'Limites salvos.' : 'Valores inválidos (o de perigo deve ser maior que o de atenção).';
 };
+$('webhookUrl').oninput = () => { urlEditada = true; };
+$('salvarWebhook').onclick = async () => {
+  const url = $('webhookUrl').value.trim();
+  $('msgWebhook').textContent = 'Salvando URL...';
+  try{
+    const r = await fetch('/api/webhook', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: 'url=' + encodeURIComponent(url)
+    });
+    $('msgWebhook').textContent = r.ok
+      ? (url ? 'URL do webhook salva no ESP32.' : 'Webhook desativado (URL removida).')
+      : 'URL inválida (use http:// ou https://, sem espaços).';
+    if (r.ok) { urlEditada = false; atualizar(); }
+  }catch(e){ $('msgWebhook').textContent = 'Erro ao salvar URL no ESP32.'; }
+};
 $('testar').onclick = async () => {
   $('msgWebhook').textContent = 'Enviando...';
   try{
     const d = await (await fetch('/api/teste-webhook')).json();
-    $('msgWebhook').textContent = d.ok ? 'Teste enviado com sucesso (HTTP ' + d.codigo + ').' : 'Falha no envio (código ' + d.codigo + '). Confira a URL e se o fluxo do n8n está ativo.';
+    if (d.ok) $('msgWebhook').textContent = 'Teste enviado com sucesso (HTTP ' + d.codigo + ').';
+    else if (d.codigo === 0) $('msgWebhook').textContent = 'Webhook não configurado. Salve a URL acima antes de testar.';
+    else $('msgWebhook').textContent = 'Falha no envio (código ' + d.codigo + '). Confira a URL e se o fluxo do n8n está publicado.';
   }catch(e){ $('msgWebhook').textContent = 'Erro ao falar com o ESP32.'; }
 };
 window.addEventListener('resize', () => { if (ultimo) desenhar(ultimo.hist, ultimo.baixo, ultimo.medio); });
@@ -286,15 +318,32 @@ String ipAtual() {
   return (modoAP ? WiFi.softAPIP() : WiFi.localIP()).toString();
 }
 
+String jsonEscape(const String& s) {
+  String out;
+  out.reserve(s.length() + 8);
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '\"') out += "\\\"";
+    else if (c == '\\') out += "\\\\";
+    else if (c == '\n') out += "\\n";
+    else if (c == '\r') out += "\\r";
+    else out += c;
+  }
+  return out;
+}
+
 bool enviarWebhook(const char* evento, const String& mensagem) {
-  if (strlen(N8N_WEBHOOK_URL) == 0) return false;
+  if (webhookUrl.length() == 0) {
+    ultimoCodigoWebhook = 0;
+    return false;
+  }
   if (modoAP || WiFi.status() != WL_CONNECTED) {
     ultimoCodigoWebhook = -1;
     return false;
   }
 
   String corpo = "{";
-  corpo += "\"dispositivo\":\"" + String(DEVICE_NAME) + "\"";
+  corpo += "\"dispositivo\":\"" + jsonEscape(String(DEVICE_NAME)) + "\"";
   corpo += ",\"evento\":\"" + String(evento) + "\"";
   corpo += ",\"estado\":\"" + String(NOMES[estado]) + "\"";
   corpo += ",\"valor\":" + String(valorAtual);
@@ -302,10 +351,10 @@ bool enviarWebhook(const char* evento, const String& mensagem) {
   corpo += ",\"limite_medio\":" + String(limiteMedio);
   corpo += ",\"ip\":\"" + ipAtual() + "\"";
   corpo += ",\"uptime_s\":" + String(millis() / 1000);
-  corpo += ",\"mensagem\":\"" + mensagem + "\"";
+  corpo += ",\"mensagem\":\"" + jsonEscape(mensagem) + "\"";
   corpo += "}";
 
-  String url = N8N_WEBHOOK_URL;
+  String url = webhookUrl;
   WiFiClientSecure seguro;
   WiFiClient simples;
   HTTPClient http;
@@ -383,7 +432,7 @@ void handleRoot() {
 
 void handleDados() {
   String j;
-  j.reserve(2000);
+  j.reserve(2400);
   j += "{\"valor\":" + String(valorAtual);
   j += ",\"estado\":\"" + String(NOMES[estado]) + "\"";
   j += ",\"baixo\":" + String(limiteBaixo);
@@ -391,7 +440,8 @@ void handleDados() {
   j += ",\"uptime\":" + String(millis() / 1000);
   j += ",\"ip\":\"" + ipAtual() + "\"";
   j += ",\"ap\":" + String(modoAP ? "true" : "false");
-  j += ",\"webhook\":" + String(strlen(N8N_WEBHOOK_URL) > 0 ? "true" : "false");
+  j += ",\"webhook\":" + String(webhookUrl.length() > 0 ? "true" : "false");
+  j += ",\"webhookUrl\":\"" + jsonEscape(webhookUrl) + "\"";
   j += ",\"codigoWebhook\":" + String(ultimoCodigoWebhook);
   j += ",\"hist\":[";
   int inicio = (histIdx - histCount + HIST_N) % HIST_N;
@@ -412,6 +462,26 @@ void handleLimites() {
       limiteMedio = m;
       prefs.putInt("baixo", b);
       prefs.putInt("medio", m);
+      server.send(200, "application/json", "{\"ok\":true}");
+      return;
+    }
+  }
+  server.send(400, "application/json", "{\"ok\":false}");
+}
+
+void handleWebhook() {
+  if (server.hasArg("url")) {
+    String u = server.arg("url");
+    u.trim();
+    bool valida = (u.length() == 0) ||
+                  (u.length() <= 250 && u.indexOf(' ') < 0 &&
+                   (u.startsWith("http://") || u.startsWith("https://")));
+    if (valida) {
+      webhookUrl = u;
+      prefs.putString("webhook", webhookUrl);
+      ultimoCodigoWebhook = 0;
+      Serial.print("Webhook URL atualizada: ");
+      Serial.println(webhookUrl.length() > 0 ? webhookUrl : "(desativado)");
       server.send(200, "application/json", "{\"ok\":true}");
       return;
     }
@@ -476,15 +546,20 @@ void setup() {
   prefs.begin("gas", false);
   limiteBaixo = prefs.getInt("baixo", 800);
   limiteMedio = prefs.getInt("medio", 2000);
+  webhookUrl  = prefs.getString("webhook", N8N_WEBHOOK_URL);
+  webhookUrl.trim();
 
   iniciarWiFi();
 
   server.on("/", handleRoot);
   server.on("/api/dados", handleDados);
   server.on("/api/limites", handleLimites);
+  server.on("/api/webhook", handleWebhook);
   server.on("/api/teste-webhook", handleTesteWebhook);
   server.begin();
 
+  Serial.print("Webhook configurado: ");
+  Serial.println(webhookUrl.length() > 0 ? webhookUrl : "(nenhum — configure no dashboard)");
   Serial.println("Aquecendo o sensor MQ-2 (20 s)...");
 }
 
